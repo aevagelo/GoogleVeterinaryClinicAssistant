@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="UTF-8">
+    <title>Εξαγωγή Word από Excel</title>
+	<style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+        }
+        label {
+            display: inline-block;
+            width: 150px;
+            margin-bottom: 10px;
+        }
+        input, select {
+            padding: 5px;
+            width: 200px;
+        }
+        input[type="submit"] {
+            width: auto;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            cursor: pointer;
+            padding: 10px 20px;
+        }
+        input[type="submit"]:hover {
+            background-color: #45a049;
+        }
+		input.price-input {
+            width: 50px;
+        }
+		input.year-input {
+		    width: 100px;
+		}
+	</style>
+</head>
+<body>
+    <h1>Εξαγωγή Αρχείου Docx</h1>
+	<h3>Γεια σας Μαρίσια!</h3>
+    <form action="export-docx" method="POST">
+        <label for="year">Έτος (2021-2121):</label>
+        <input class="year-input" type="number" id="year" name="year" min="2021" max="2121" required>
+        <br><br>
+        <label for="month">Μήνας:</label>
+        <select id="month" name="month" required>
+			<option value="Ιανουάριος">Ιανουάριος</option>
+            <option value="Φεβρουάριος">Φεβρουάριος</option>
+            <option value="Μάρτιος">Μάρτιος</option>
+            <option value="Απρίλιος">Απρίλιος</option>
+            <option value="Μάιος">Μάιος</option>
+            <option value="Ιούνιος">Ιούνιος</option>
+            <option value="Ιούλιος">Ιούλιος</option>
+            <option value="Αύγουστος">Αύγουστος</option>
+            <option value="Σεπτέμβριος">Σεπτέμβριος</option>
+            <option value="Οκτώβριος">Οκτώβριος</option>
+            <option value="Νοέμβριος">Νοέμβριος</option>
+            <option value="Δεκέμβριος">Δεκέμβριος</option>
+        </select>
+		<br><br>
+		<label for="docxTableStyle">Στυλ πινάκων στο word:</label>
+	        <select id="month" name="docxTableStyle" required>
+				<option value="1" selected>Απλό</option>
+	            <option value="2">Μπλε Κεφαλίδες</option>
+	        </select>
+		<br><br>
+        <input type="submit" value="Εξαγωγή Docx">
+    </form>
+	<hr/>
+	<h1>Δημιουργία Excel Για Έτος</h1>
+    <form action="create-xlsx" method="POST">
+        <label for="year">Έτος (2021-2121):</label>
+        <input class="year-input" type="number" id="year-for-xlsx" name="year-for-xlsx" min="2021" max="2121" required>
+        <br><br>
+		<fieldset style="width:300px;">
+			<legend>Τιμές-Κοστολόγιο</legend>
+			<fieldset style="width:300px;">
+				<legend>Στείρωση</legend>
+				<label for="price-for-male-dog">Σκύλος Αρσενικός:</label>
+				<input class="price-input" type="number" id="price-for-male-dog" name="price-for-male-dog" placeholder="Τιμή για" min="0" step="0.01" required>
+				€</br>
+				<label for="price-for-female-dog">Σκύλος Θηλυκός:</label>
+				<input class="price-input" type="number" id="price-for-female-dog" name="price-for-female-dog" placeholder="Τιμή για" min="0" step="0.01" required>
+				€</br>
+				<label for="price-for-cat">Γάτα:</label>
+				<input class="price-input" type="number" id="price-for-cat" name="price-for-cat" placeholder="Τιμή για" min="0" step="0.01" required>
+				€</br>
+			</fieldset>
+			<label for="price-for-vaccination">Εμβολιασμός:</label>
+			<input class="price-input" type="number" id="price-for-vaccination" name="price-for-vaccination" placeholder="Τιμή για" min="0" step="0.01" required>
+			€</br>
+			<label for="price-for-lismania">Λεισμάνια:</label>
+			<input class="price-input" type="number" id="price-for-lismania" name="price-for-lismania" placeholder="Τιμή για" min="0" step="0.01" required>
+			€</br>
+			<label for="price-for-injury">Τραυματισμός:</label>
+			<input class="price-input" type="number" id="price-for-injury" name="price-for-injury" placeholder="Τιμή για" min="0" step="0.01" required>
+			€</br>
+		</fieldset>
+        <input type="submit" value="Δημιουργία Excel">
+    </form>
+	<hr/>
+	* <u>Σημείωση 1</u>: Αν αποτυγχάνει η δημιουργία του αρχείου word(docx), δοκίμασε τα παρακάτω:<br/>
+	- Βεβαιώσου οτι έχεις ανεβασμένο στο google drive σου το αντίστοιχο αρχείο ecxel(πχ adespota_2026.xlsx) και υπάρχει ο μήνας σαν sheet σε αυτό.<br/>
+	- Πήγαινε και διέγραψε το ακόλουθο αρχείο &lt;tomcat-dir&gt;\bin\tokens\StoredCredential και επανεκκίνησε τον tomcat.<br/>
+	* <u>Σημείωση 2</u>: Αν θέλεις να αλλάξεις κάποια απο τις προκαθορισμένες τιμές του κοστολογίου:<br/>
+	- Αλλαξε τες από το αρχείο &lt;tomcat-dir&gt;\webapps\GoogleVeterinaryClinicAssistant-1.0\WEB-INF\classes\config.properties και επανεκκίνησε τον tomcat.<br/>
+</body>
+</html>
+
+<script>
+  // 1. Get the current year
+  const currentYear = new Date().getFullYear();
+
+  // 2. Get the input element
+  const yearInput = document.getElementById('year');
+
+  // 3. Set the 'value' attribute of the input to the current year
+  yearInput.value = currentYear;
+  
+  //do the same for the other year input
+  const yearInputForXlsx = document.getElementById('year-for-xlsx');
+  yearInputForXlsx.value = currentYear;
+  
+
+  // Example AJAX function using fetch API
+  function loadPrices() {
+      fetch('api/get-default-prices')
+          .then(response => response.json())
+          .then(data => {
+			  let priceFields = ['price-for-male-dog', 'price-for-female-dog', 'price-for-cat', 'price-for-vaccination', 'price-for-lismania', 'price-for-injury'];
+              for (let field of priceFields) {
+                  document.getElementById(field).value = data[field];
+              }
+          })
+          .catch(error => console.error('Error loading prices:', error));
+  }
+  // Call the function to load prices when the page load
+  window.onload = loadPrices;
+</script>

@@ -1,0 +1,403 @@
+package gr.stolis.ktiniatreio;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.apache.poi.ss.usermodel.*;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.apache.poi.xwpf.usermodel.*;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.text.DateFormatSymbols;
+import java.time.LocalDate;
+import java.time.Month;
+import java.time.format.DateTimeFormatter;
+import java.time.format.TextStyle;
+import java.util.*;
+import java.util.stream.Collector;
+import java.util.stream.Collectors;
+
+public class ExcelToJsonAndDoc {
+	private static final String COL_DATE = "date";
+    private static final String COL_SPECIES = "species";
+    private static final String COL_GENDER = "gender";
+    private static final String COL_MICROCHIP = "microchip";
+    private static final String COL_LOCATION = "location";
+    private static final String COL_VACCINATION = "vaccination";
+    private static final String COL_LEISHMANIA = "leishmania";
+    private static final String COL_STERILIZATION = "sterilization";
+    private static final String COL_DEWORMING = "deworming";
+    private static final String COL_INJURY = "injury";
+    private static final String COL_PRICE = "price";
+
+    public static void main(String[] args) throws Exception {
+    	String xlsxFilepath = "input.xlsx";
+    	String jsonFilepath = "output.json";
+    	String docxFilepath = "output.docx";
+    	if (args != null && !args[0].trim().equals("")) {
+    		xlsxFilepath = args[0];
+    	}
+    	if (args != null && !args[1].trim().equals("")) {
+    		jsonFilepath = args[1];
+    	}
+    	if (args != null && !args[2].trim().equals("")) {
+    		docxFilepath = args[2];
+    	}
+    	
+        File excelFile = new File(xlsxFilepath);
+        Workbook workbook = new XSSFWorkbook(excelFile);
+
+        Map<Integer, Map<String, List<Map<String, Object>>>> dataByYear = new HashMap<>();
+
+        DateTimeFormatter df = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
+        for (Sheet sheet : workbook) {
+            String monthNameGreek = sheet.getSheetName();
+            String monthNameEnglish = convertMonthToEnglish(monthNameGreek);
+
+            for (int i = 1; i <= sheet.getLastRowNum(); i++) {
+                Row row = sheet.getRow(i);
+                if (row == null) continue;
+
+                String dateStr = getCellString(row.getCell(0));
+                if (dateStr==null || dateStr.equals(""))
+                	break;
+                LocalDate date = LocalDate.parse(dateStr, df);
+                int year = date.getYear();
+
+                Map<String, Object> record = new HashMap<>();
+                record.put(COL_DATE, dateStr);
+                record.put(COL_SPECIES, getCellString(row.getCell(1)));
+                record.put(COL_GENDER, getCellString(row.getCell(2)));
+                record.put(COL_MICROCHIP, getCellString(row.getCell(3)));
+                record.put(COL_LOCATION, getCellString(row.getCell(4)));
+                record.put(COL_VACCINATION, getCellString(row.getCell(5)));
+                record.put(COL_LEISHMANIA, getCellString(row.getCell(6)));
+                record.put(COL_STERILIZATION, getCellString(row.getCell(7)));
+                record.put(COL_DEWORMING, getCellString(row.getCell(8)));
+                record.put(COL_INJURY, getCellString(row.getCell(9)));
+                record.put(COL_PRICE, getCellDouble(row.getCell(10)));
+
+                dataByYear
+                        .computeIfAbsent(year, y -> new HashMap<>())
+                        .computeIfAbsent(monthNameEnglish, m -> new ArrayList<>())
+                        .add(record);
+            }
+        }
+
+        // --- JSON ---
+        ObjectMapper mapper = new ObjectMapper();
+        ArrayNode yearsArray = mapper.createArrayNode();
+
+        for (Map.Entry<Integer, Map<String, List<Map<String, Object>>>> yearEntry : dataByYear.entrySet()) {
+            ObjectNode yearNode = mapper.createObjectNode();
+            yearNode.put("year", yearEntry.getKey());
+            ArrayNode monthsArray = mapper.createArrayNode();
+
+            for (Map.Entry<String, List<Map<String, Object>>> monthEntry : yearEntry.getValue().entrySet()) {
+                ObjectNode monthNode = mapper.createObjectNode();
+                monthNode.put("month", monthEntry.getKey());
+                ArrayNode checksArray = mapper.valueToTree(monthEntry.getValue());
+                monthNode.set("checks", checksArray);
+                monthsArray.add(monthNode);
+            }
+
+            yearNode.set("checksPerMonth", monthsArray);
+            yearsArray.add(yearNode);
+        }
+
+        mapper.writerWithDefaultPrettyPrinter().writeValue(new File(jsonFilepath), yearsArray);
+
+        // --- Word ---
+        XWPFDocument doc = new XWPFDocument();
+
+        Integer selYear = 2025;
+        String selMonth = "July";//"September";
+        /*
+        for (Map.Entry<Integer, Map<String, List<Map<String, Object>>>> yearEntry : dataByYear.entrySet()) {
+            XWPFRun xwpfRun = doc.createParagraph().createRun();
+            xwpfRun.setText("Year: " + yearEntry.getKey());
+
+            // Ομαδοποίηση ανά είδος και φύλο
+            Map<String, Map<String, List<Map<String, Object>>>> speciesGenderMap = new HashMap<>();
+            for (Map.Entry<String, List<Map<String, Object>>> monthEntry : yearEntry.getValue().entrySet()) {
+            	System.out.println(yearEntry.getValue().getClass().getCanonicalName());
+            	if (monthEntry.getKey().equalsIgnoreCase(selMonth)) {
+            		xwpfRun.setText(", Month: " + monthEntry.getKey());
+            		List<Map<String, Object>> monthRecords = monthEntry.getValue();
+            		for (Map<String, Object> rec : monthRecords) {
+	                    String species = (String) rec.get(COL_SPECIES);
+	                    String strDeworming = (String) rec.get(COL_DEWORMING);
+	                    String apoparasitosi = (strDeworming==null || strDeworming.trim().equals("")) ? "ΧΩΡΙΣ Αποπαρασίτωση" : "ΜΕ Αποπαρασίτωση";
+	                    //String gender = (String) rec.get("gender");
+	                    speciesGenderMap
+	                            .computeIfAbsent(species, s -> new HashMap<>())
+	                            //.computeIfAbsent(gender, g -> new ArrayList<>())
+	                            .computeIfAbsent(apoparasitosi, a -> new ArrayList<>())
+	                            .add(rec);
+	                }
+            	}
+	            //for (List<Map<String, Object>> monthRecords : yearEntry.getValue().values()) {
+//	                for (Map<String, Object> rec : monthRecords) {
+//	                    String species = (String) rec.get("species");
+//	                    String gender = (String) rec.get("gender");
+//	                    speciesGenderMap
+//	                            .computeIfAbsent(species, s -> new HashMap<>())
+//	                            .computeIfAbsent(gender, g -> new ArrayList<>())
+//	                            .add(rec);
+//	                }
+	            //}
+        	}
+
+            String[] columnsToShow = {COL_MICROCHIP, COL_GENDER, COL_INJURY, COL_STERILIZATION, COL_VACCINATION};
+            
+            for (String species : speciesGenderMap.keySet()) {
+                for (String gender : speciesGenderMap.get(species).keySet()) {
+                    doc.createParagraph().createRun().setText(species + " - " + gender);
+
+                    XWPFTable table = doc.createTable();
+                    XWPFTableRow header = table.getRow(0);
+                    header.getCell(0).setText(columnsToShow[0]);
+                    if (columnsToShow.length>1) {
+                    	for (int i = 1; i < columnsToShow.length; i++) {
+							header.addNewTableCell().setText(columnsToShow[i]);
+						}
+                    }
+                    
+
+                    for (Map<String, Object> rec : speciesGenderMap.get(species).get(gender)) {
+                        XWPFTableRow row = table.createRow();
+                        for (int i = 0; i < columnsToShow.length; i++) {
+                        	row.getCell(i).setText(String.valueOf(rec.get(columnsToShow[i])));
+						}
+                    }
+                }
+            }
+            
+            //dataByYear.get(2025).get(selMonth).forEach( e -> System.out.println(e.get));
+        }
+    	*/
+        XWPFRun titleRun = doc.createParagraph().createRun();
+        titleRun.setText(translateMonth2(selMonth, new Locale("el")) + " " + selYear);
+        titleRun.setBold(true);
+		titleRun.setFontSize(16);
+		titleRun.setFontFamily("Arial");
+		titleRun.setColor("2F5496"); // Σκούρο μπλε
+        
+        //όλες οι γατεσ με σήμανση
+        List<Map<String, Object>> cats = dataByYear.get(2025).get(selMonth)
+		        		.stream()
+		        		.peek(System.out::println)
+		        		.filter(l -> l.get("species").equals("γάτα"))
+		        		.collect(Collectors.toList());        
+        createTable(doc, cats, "ΓΑΤΕΣ ΣΤΕΙΡΩΣΗ ΕΜΒΟΛΙΑΣΜΟΣ ΑΠΟΠΑΡΑΣΙΤΩΣΗ ΣΗΜΑΝΣΗ", COL_MICROCHIP.split(","));
+		
+        List<Map<String, Object>> femaleDogs = dataByYear.get(2025).get(selMonth)
+		        		.stream()
+		        		.peek(System.out::println)
+		        		.filter(l -> l.get("species").equals("σκύλος") && l.get("gender").equals("θηλυκό"))
+		        		.collect(Collectors.toList());		
+		createTable(doc, femaleDogs, "ΘΗΛΥΚΑ ΣΚΥΛΙΑ", COL_MICROCHIP.split(","));
+
+        List<Map<String, Object>> maleDogs = dataByYear.get(2025).get(selMonth)
+		        		.stream()
+		        		.peek(System.out::println)
+		        		.filter(l -> l.get("species").equals("σκύλος") && l.get("gender").equals("αρσενικό"))
+		        		.collect(Collectors.toList());		
+		createTable(doc, maleDogs, "ΑΡΣΕΝΙΚΑ ΣΚΥΛΙΑ", COL_MICROCHIP.split(","));
+		
+        List<Map<String, Object>> lismaniaDogs = dataByYear.get(2025).get(selMonth)
+		        		.stream()
+		        		.peek(System.out::println)
+		        		.filter(l -> l.get(COL_LEISHMANIA)!=null && !l.get(COL_LEISHMANIA).toString().trim().equals(""))
+		        		.collect(Collectors.toList());		
+		createTable(doc, lismaniaDogs, "ΕΜΒΟΛΙΑΣΜΟΣ ΑΠΟΠΑΡΑΣΙΤΩΣΗ ΣΗΜΑΝΣΗ ΤΕΣΤ ΛΕΙΣΜΑΝΙΑ", COL_MICROCHIP.split(","));
+        
+
+        List<Map<String, Object>> injured = dataByYear.get(2025).get(selMonth)
+		        		.stream()
+		        		.peek(System.out::println)
+		        		.filter(l -> l.get(COL_INJURY)!=null && l.get(COL_INJURY).equals("ναι"))
+		        		.collect(Collectors.toList());		
+		createTable(doc, injured, "ΤΡΑΥΜΑΤΙΣΜΟΣ", COL_MICROCHIP.split(","));
+        
+
+        try (FileOutputStream out = new FileOutputStream(docxFilepath.replace(".docx", "_" + selMonth + ".docx"))) {
+            doc.write(out);
+        }
+
+        workbook.close();
+        doc.close();
+    }
+
+    private static void createTable (XWPFDocument doc, List<Map<String, Object>> data, String tableTitle, String[] columnsToShow) {
+    	doc.createParagraph().createRun().setText(tableTitle);
+    	XWPFTable table = doc.createTable();
+        XWPFTableRow header = table.getRow(0);
+        header.getCell(0).setText(columnsToShow[0]);
+        if (columnsToShow.length>1) {
+        	for (int i = 1; i < columnsToShow.length; i++) {
+				header.addNewTableCell().setText(columnsToShow[i]);
+			}
+        }
+        
+        for (Map<String, Object> rec : data) {
+            XWPFTableRow row = table.createRow();
+            for (int i = 0; i < columnsToShow.length; i++) {
+            	row.getCell(i).setText(String.valueOf(rec.get(columnsToShow[i])));
+			}
+        }
+        // Προσθήκη κενής παραγράφου μετά τον πίνακα
+ 		XWPFParagraph spacingParagraph = doc.createParagraph();
+ 		spacingParagraph.setSpacingAfter(200);
+    }
+    
+    private static void createStyledTable(XWPFDocument doc, List<Map<String, Object>> data, 
+            String tableTitle, String[] columnsToShow) {
+
+		// Δημιουργία και μορφοποίηση τίτλου
+		XWPFParagraph titleParagraph = doc.createParagraph();
+		titleParagraph.setAlignment(ParagraphAlignment.CENTER);
+		titleParagraph.setSpacingAfter(400); // Απόσταση μετά τον τίτλο
+		
+		XWPFRun titleRun = titleParagraph.createRun();
+		titleRun.setText(tableTitle);
+		titleRun.setBold(true);
+		titleRun.setFontSize(16);
+		titleRun.setFontFamily("Arial");
+		titleRun.setColor("2F5496"); // Σκούρο μπλε
+		
+		// Δημιουργία πίνακα
+		XWPFTable table = doc.createTable();
+		table.setWidth("100%");
+		
+		// Δημιουργία header row
+		XWPFTableRow headerRow = table.getRow(0);
+		headerRow.setHeight(400); // Ύψος γραμμής
+		
+		// Μορφοποίηση κελιών header
+		for (int i = 0; i < columnsToShow.length; i++) {
+			XWPFTableCell cell;
+			if (i == 0) {
+				cell = headerRow.getCell(0);
+			} else {
+				cell = headerRow.addNewTableCell();
+			}
+			
+			cell.setText(columnsToShow[i]);
+			cell.setColor("D0DCEA"); // Ανοιχτό μπλε φόντο
+			
+			// Μορφοποίηση κειμένου header
+			XWPFParagraph paragraph = cell.getParagraphs().get(0);
+			paragraph.setAlignment(ParagraphAlignment.CENTER);
+			
+			XWPFRun run = paragraph.getRuns().get(0);
+			run.setBold(true);
+			run.setFontFamily("Arial");
+			run.setFontSize(12);
+			run.setColor("1F376B"); // Σκούρο μπλε κείμενο
+		}
+		
+		// Προσθήκη δεδομένων
+		for (Map<String, Object> rec : data) {
+			XWPFTableRow row = table.createRow();
+			
+			for (int i = 0; i < columnsToShow.length; i++) {
+				XWPFTableCell cell = row.getCell(i);
+				Object value = rec.get(columnsToShow[i]);
+				cell.setText(value != null ? String.valueOf(value) : "");
+				
+				// Εναλλασσόμενο χρώμα φόντου για ευανάγνωστη
+				if (table.getRows().indexOf(row) % 2 == 1) {
+					cell.setColor("F5F5F5"); // Γκρι φόντο για ζυγές γραμμές
+				}
+				
+				// Κεντράρισμα κειμένου στα κελιά
+				XWPFParagraph paragraph = cell.getParagraphs().get(0);
+				paragraph.setAlignment(ParagraphAlignment.CENTER);
+			}
+		}
+		
+		// Προσθήκη κενής παραγράφου μετά τον πίνακα
+		XWPFParagraph spacingParagraph = doc.createParagraph();
+		spacingParagraph.setSpacingAfter(400);
+	}
+    
+    private static String getCellString(Cell cell) {
+        if (cell == null) return "";
+        return switch (cell.getCellType()) {
+            case STRING -> cell.getStringCellValue();
+            case NUMERIC -> String.valueOf((long) cell.getNumericCellValue());
+            default -> "";
+        };
+    }
+
+    private static double getCellDouble(Cell cell) {
+        if (cell == null) return 0;
+        if (cell.getCellType() == CellType.NUMERIC) return cell.getNumericCellValue();
+        try {
+            return Double.parseDouble(cell.getStringCellValue());
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private static String convertMonthToEnglish(String greekMonth) {
+        return switch (greekMonth.toLowerCase()) {
+            case "ιανουάριος" -> "January";
+            case "φεβρουάριος" -> "February";
+            case "μάρτιος" -> "March";
+            case "απρίλιος" -> "April";
+            case "μάιος" -> "May";
+            case "ιούνιος" -> "June";
+            case "ιούλιος" -> "July";
+            case "αύγουστος" -> "August";
+            case "σεπτέμβριος" -> "September";
+            case "οκτώβριος" -> "October";
+            case "νοέμβριος" -> "November";
+            case "δεκέμβριος" -> "December";
+            default -> greekMonth;
+        };
+    }
+    
+    public static String translateMonth(String englishMonth, Locale targetLocale) {
+        try {
+            Month month = Month.valueOf(englishMonth.toUpperCase());
+            return month.getDisplayName(TextStyle.FULL, targetLocale);
+        } catch (IllegalArgumentException e) {
+            return "Invalid month: " + englishMonth;
+        }
+    }
+    
+    public static String translateMonth2(String englishMonth, Locale targetLocale) {
+        DateFormatSymbols symbols = new DateFormatSymbols(targetLocale);
+        String[] months = symbols.getMonths();
+        
+        // Create English month names for mapping
+        String[] englishMonths = new DateFormatSymbols(Locale.ENGLISH).getMonths();
+        
+        for (int i = 0; i < englishMonths.length; i++) {
+            if (englishMonths[i].equalsIgnoreCase(englishMonth)) {
+                return months[i];
+            }
+        }
+        return "Month not found";
+    }
+    
+    private static String getGreekLabelFor(String colName) {
+    	return switch (colName) {
+	    	case COL_DATE -> "Ημερομηνία";
+	        case COL_SPECIES -> "Είδος";
+	        case COL_GENDER -> "Φύλο";
+	        case COL_MICROCHIP -> "Μικροτσίπ";
+	        case COL_LOCATION -> "Τόπος Περισυλλογής";
+	        case COL_VACCINATION -> "Εμβολιασμός";
+	        case COL_LEISHMANIA -> "Έλεγχος Λεισμάνια";
+	        case COL_STERILIZATION -> "Στείρωση";
+	        case COL_DEWORMING -> "Αποπαρασίτωση";
+	        case COL_INJURY -> "Τραυματισμός";
+	        case COL_PRICE -> "Τιμή";
+	        default -> throw new IllegalArgumentException("Unexpected value: " + colName);
+    	};
+    }
+}
